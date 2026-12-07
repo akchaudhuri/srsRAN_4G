@@ -1365,6 +1365,52 @@ bool rrc_nr::apply_csi_meas_cfg(const asn1::rrc_nr::csi_meas_cfg_s& csi_meas_cfg
     }
   }
 
+  // CSI-IM resources (interference measurement)
+  for (uint32_t i = 0; i < csi_meas_cfg.csi_im_res_to_add_mod_list.size(); i++) {
+    srsran_csi_im_resource_t res = {};
+    if (make_phy_csi_im_resource(csi_meas_cfg.csi_im_res_to_add_mod_list[i], &res)) {
+      csi_im_res[res.id] = res;
+    } else {
+      // Not fatal: reports referring to this resource fall back to the NZP-CSI-RS SNR estimate
+      logger.warning("Unsupported CSI-IM resource %d, not measured",
+                     csi_meas_cfg.csi_im_res_to_add_mod_list[i].csi_im_res_id);
+    }
+  }
+
+  // CSI-IM resource sets
+  for (uint32_t i = 0; i < csi_meas_cfg.csi_im_res_set_to_add_mod_list.size(); i++) {
+    const auto& asn1_set = csi_meas_cfg.csi_im_res_set_to_add_mod_list[i];
+    if (asn1_set.csi_im_res_set_id >= SRSRAN_PHCH_CFG_MAX_NOF_CSI_RS_SETS) {
+      logger.warning("CSI-IM resource set %d out of range", asn1_set.csi_im_res_set_id);
+      continue;
+    }
+    srsran_csi_im_set_t set = {};
+    for (uint32_t j = 0; j < asn1_set.csi_im_res.size() && set.count < SRSRAN_PHCH_CFG_MAX_NOF_CSI_RS_PER_SET; j++) {
+      if (csi_im_res.count(asn1_set.csi_im_res[j]) == 0) {
+        logger.warning("CSI-IM resource %d of set %d not available", asn1_set.csi_im_res[j], asn1_set.csi_im_res_set_id);
+        continue;
+      }
+      set.data[set.count++] = csi_im_res[asn1_set.csi_im_res[j]];
+    }
+    phy_cfg.pdsch.csi_im_sets[asn1_set.csi_im_res_set_id] = set;
+  }
+
+  // CSI resource settings: bind csi-ResourceConfigId to NZP-CSI-RS or CSI-IM resource sets. The CSI reports refer to
+  // these IDs (resourcesForChannelMeasurement, csi-IM-ResourcesForInterference).
+  for (uint32_t i = 0; i < csi_meas_cfg.csi_res_cfg_to_add_mod_list.size(); i++) {
+    const auto& asn1_res_cfg = csi_meas_cfg.csi_res_cfg_to_add_mod_list[i];
+    if (asn1_res_cfg.csi_res_cfg_id >= SRSRAN_CSI_MAX_NOF_RESOURCES) {
+      logger.warning("CSI resource config %d out of range", asn1_res_cfg.csi_res_cfg_id);
+      return false;
+    }
+    srsran_csi_hl_resource_cfg_t res_cfg = {};
+    if (not make_phy_csi_resource_cfg(asn1_res_cfg, &res_cfg)) {
+      logger.warning("Warning while building CSI resource config %d", asn1_res_cfg.csi_res_cfg_id);
+      return false;
+    }
+    phy_cfg.csi.csi_resources[asn1_res_cfg.csi_res_cfg_id] = res_cfg;
+  }
+
   return true;
 }
 

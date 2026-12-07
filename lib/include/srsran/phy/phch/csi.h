@@ -40,6 +40,44 @@ srsran_csi_new_nzp_csi_rs_measurement(const srsran_csi_hl_resource_cfg_t csi_res
                                       uint32_t                                 nzp_csi_rs_id);
 
 /**
+ * @brief Processes a new CSI-IM measurement (EPRE on the CSI-IM resource elements). It maps the measurement into every
+ * CSI resource setting of type CSI-IM that contains the given CSI-IM resource set, with an exponential moving average.
+ * @param csi_resources CSI Resource configuration, indexed by csi-ResourceConfigId
+ * @param measurements Current CSI measurements, indexed by csi-ResourceConfigId
+ * @param new_measure New CSI-IM measurement (only wideband_epre_dBm and K_csi_rs are used)
+ * @param csi_im_set_id CSI-IM resource set identifier
+ * @return SRSRAN_SUCCESS if the provided information is valid, SRSRAN_ERROR code otherwise
+ */
+SRSRAN_API int
+srsran_csi_new_csi_im_measurement(const srsran_csi_hl_resource_cfg_t csi_resources[SRSRAN_CSI_MAX_NOF_RESOURCES],
+                                  srsran_csi_channel_measurements_t  measurements[SRSRAN_CSI_MAX_NOF_RESOURCES],
+                                  const srsran_csi_channel_measurements_t* new_measure,
+                                  uint32_t                                 csi_im_set_id);
+
+/**
+ * @brief SINR threshold for a CQI entry: the per-resource-element SINR (dB) at which the transport format of the
+ * entry reaches 10 % first-transmission BLER in AWGN.
+ *
+ * TS 38.214 defines modulation and code rate per CQI but no SNR thresholds. The thresholds here are the Shannon SNR of
+ * the entry's spectral efficiency plus an implementation loss. The loss was measured on the Advaya testbed (srsUE with
+ * ZMQ, AWGN) at two points only: 2.36 dB at SE 2.5703 (MCS 16) and 2.80 dB at SE 3.9023 (MCS 22). It is interpolated
+ * linearly in SE between them and held constant outside. Every entry other than SE 2.5703 and 3.9023 is therefore an
+ * extrapolation.
+ * @param table CQI table
+ * @param cqi CQI index (1..15)
+ * @return The threshold in dB, NAN if the inputs are invalid
+ */
+SRSRAN_API float srsran_csi_cqi_snr_threshold_db(srsran_csi_cqi_table_t table, uint32_t cqi);
+
+/**
+ * @brief Maps a per-resource-element SINR to the highest CQI whose threshold it reaches
+ * @param table CQI table
+ * @param sinr_db SINR in dB
+ * @return CQI index 1..15, or 0 (out of range) if the SINR is below the CQI 1 threshold or not a number
+ */
+SRSRAN_API uint32_t srsran_csi_sinr_to_cqi(srsran_csi_cqi_table_t table, float sinr_db);
+
+/**
  * @brief Generates CSI report configuration from the higher layer configuration for a given slot
  * @param cfg Higher layer report configuration
  * @param slot_cfg Current slot configuration
@@ -61,6 +99,29 @@ SRSRAN_API int
 srsran_csi_reports_quantify(const srsran_csi_report_cfg_t           reports[SRSRAN_CSI_SLOT_MAX_NOF_REPORT],
                             const srsran_csi_channel_measurements_t measurements[SRSRAN_CSI_MAX_NOF_RESOURCES],
                             srsran_csi_report_value_t               report_value[SRSRAN_CSI_SLOT_MAX_NOF_REPORT]);
+
+/**
+ * @brief Quantifies a given set of CSI reports from the given set of measurements, with CQI parameters
+ *
+ * For each wideband CRI/RI/PMI/CQI report:
+ * - if the channel measurement exists and the report's CSI-IM measurement exists, SINR = channel RSRP - CSI-IM EPRE;
+ * - if only the channel measurement exists, SINR = the channel measurement's own SNR estimate;
+ * - if no channel measurement exists yet, SINR = SSB SNR - first_report_margin_db;
+ * - if there is no SSB SNR either, CQI 1 is reported.
+ * The CQI is srsran_csi_sinr_to_cqi(SINR + snr_to_cqi_offset_db), limited to cqi_max.
+ * @param reports Set of report configuration
+ * @param measurements Set of measurements to quantify, indexed by csi-ResourceConfigId
+ * @param cfg CQI parameters, NULL for defaults (no offset, 3 dB margin, CQI max 15, no SSB SNR)
+ * @param report_value Set of report values
+ * @param info Optional (may be NULL) per-report information for logging
+ * @return The number CSI reports for transmission if the provided data is valid, SRSRAN_ERROR code otherwise
+ */
+SRSRAN_API int
+srsran_csi_reports_quantify_cfg(const srsran_csi_report_cfg_t           reports[SRSRAN_CSI_SLOT_MAX_NOF_REPORT],
+                                const srsran_csi_channel_measurements_t measurements[SRSRAN_CSI_MAX_NOF_RESOURCES],
+                                const srsran_csi_quantify_cfg_t*        cfg,
+                                srsran_csi_report_value_t               report_value[SRSRAN_CSI_SLOT_MAX_NOF_REPORT],
+                                srsran_csi_quantify_info_t              info[SRSRAN_CSI_SLOT_MAX_NOF_REPORT]);
 
 /**
  * @brief Compute number of CSI bits necessary to transmit all the CSI reports for a PUCCH transmission

@@ -507,6 +507,27 @@ bool cc_worker::measure_csi()
     phy.new_nzp_csi_rs_channel_measurement(cfg, measurements, resource_set_id);
   }
 
+  // Iterate all CSI-IM resource sets and measure the noise plus interference EPRE
+  for (uint32_t set_id = 0; set_id < SRSRAN_PHCH_CFG_MAX_NOF_CSI_RS_SETS; set_id++) {
+    const srsran_csi_im_set_t& im_set = cfg.pdsch.csi_im_sets[set_id];
+    if (im_set.count == 0) {
+      continue;
+    }
+
+    srsran_csi_channel_measurements_t im_meas = {};
+    int                               n       = srsran_ue_dl_nr_csi_measure_im(&ue_dl, &dl_slot_cfg, &im_set, &im_meas);
+    if (n < SRSRAN_SUCCESS) {
+      logger.error("Error measuring CSI-IM");
+      return false;
+    }
+    if (n == 0) {
+      continue;
+    }
+
+    logger.debug("CSI-IM: id=%d epre=%+.1f", set_id, im_meas.wideband_epre_dBm);
+    phy.new_csi_im_measurement(cfg, im_meas, set_id);
+  }
+
   return true;
 }
 
@@ -609,7 +630,19 @@ bool cc_worker::work_ul()
   }
 
   // Add CSI reports to UCI data if available
-  phy.get_periodic_csi(cfg, ul_slot_cfg, uci_data);
+  std::array<srsran_csi_quantify_info_t, SRSRAN_CSI_SLOT_MAX_NOF_REPORT> csi_info = {};
+  phy.get_periodic_csi(cfg, ul_slot_cfg, uci_data, csi_info.data());
+  if (logger.info.enabled()) {
+    static const char* csi_src_str[] = {"none", "ssb", "nzp", "im"};
+    for (uint32_t i = 0; i < uci_data.cfg.nof_csi && i < SRSRAN_CSI_SLOT_MAX_NOF_REPORT; i++) {
+      uint32_t src = (uint32_t)csi_info[i].source;
+      logger.info("CSI: report=%d src=%s sinr=%+.2f cqi=%d",
+                  i,
+                  src < 4 ? csi_src_str[src] : "?",
+                  csi_info[i].sinr_db,
+                  uci_data.value.csi[i].wideband_cri_ri_pmi_cqi.cqi);
+    }
+  }
 
   // Setup frequency offset
   srsran_ue_ul_nr_set_freq_offset(&ue_ul, phy.get_ul_cfo());

@@ -93,6 +93,13 @@ int ue::init(const all_args_t& args_)
   phy_args_nr.store_pdsch_ko       = args.phy.nr_store_pdsch_ko;
   phy_args_nr.srate_hz             = args.rf.srate_hz;
 
+  // NR CQI reporting (ADR-0006): cqi_fixed 1..15 forces the CQI, otherwise dynamic
+  phy_args_nr.fix_wideband_cqi =
+      (args.phy.cqi_fixed >= 1 && args.phy.cqi_fixed <= 15) ? (uint32_t)args.phy.cqi_fixed : 0;
+  phy_args_nr.cqi_max = (args.phy.cqi_max >= 1 && args.phy.cqi_max <= 15) ? (uint32_t)args.phy.cqi_max : 15;
+  phy_args_nr.snr_to_cqi_offset          = args.phy.snr_to_cqi_offset;
+  phy_args_nr.cqi_first_report_margin_db = args.phy.cqi_first_report_margin_db;
+
   // init layers
   if (args.phy.nof_lte_carriers == 0) {
     // SA mode

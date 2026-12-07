@@ -851,6 +851,69 @@ int fill_phy_ssb_cfg_test()
   return SRSRAN_SUCCESS;
 }
 
+int make_phy_csi_im_resource_test()
+{
+  // As sent by the srsRAN Project gNB: pattern 1, k = 8, l = 13, PRB 0..51, period 20 slots, offset 2
+  asn1::rrc_nr::csi_im_res_s csi_im_res;
+  csi_im_res.csi_im_res_id                   = 0;
+  csi_im_res.csi_im_res_elem_pattern_present = true;
+  auto& p1                                   = csi_im_res.csi_im_res_elem_pattern.set_pattern1();
+  p1.subcarrier_location_p1 =
+      asn1::rrc_nr::csi_im_res_s::csi_im_res_elem_pattern_c_::pattern1_s_::subcarrier_location_p1_opts::s8;
+  p1.symbol_location_p1                     = 13;
+  csi_im_res.freq_band_present              = true;
+  csi_im_res.freq_band.start_rb             = 0;
+  csi_im_res.freq_band.nrof_rbs             = 52;
+  csi_im_res.periodicity_and_offset_present = true;
+  csi_im_res.periodicity_and_offset.set_slots20() = 2;
+
+  srsran_csi_im_resource_t res = {};
+  TESTASSERT(make_phy_csi_im_resource(csi_im_res, &res) == true);
+  TESTASSERT(res.pattern == 1);
+  TESTASSERT(res.subcarrier_location == 8);
+  TESTASSERT(res.symbol_location == 13);
+  TESTASSERT(res.freq_band.start_rb == 0);
+  TESTASSERT(res.freq_band.nof_rb == 52);
+  TESTASSERT(res.periodicity.period == 20);
+  TESTASSERT(res.periodicity.offset == 2);
+
+  // Pattern 0
+  auto& p0 = csi_im_res.csi_im_res_elem_pattern.set_pattern0();
+  p0.subcarrier_location_p0 =
+      asn1::rrc_nr::csi_im_res_s::csi_im_res_elem_pattern_c_::pattern0_s_::subcarrier_location_p0_opts::s6;
+  p0.symbol_location_p0 = 4;
+  TESTASSERT(make_phy_csi_im_resource(csi_im_res, &res) == true);
+  TESTASSERT(res.pattern == 0);
+  TESTASSERT(res.subcarrier_location == 6);
+  TESTASSERT(res.symbol_location == 4);
+
+  // Aperiodic (no periodicity) is not measured
+  csi_im_res.periodicity_and_offset_present = false;
+  TESTASSERT(make_phy_csi_im_resource(csi_im_res, &res) == false);
+  return SRSRAN_SUCCESS;
+}
+
+int make_phy_csi_resource_cfg_test()
+{
+  asn1::rrc_nr::csi_res_cfg_s cfg;
+  cfg.csi_res_cfg_id = 1;
+  cfg.csi_rs_res_set_list.set_csi_im_res_set_list().push_back(0);
+  srsran_csi_hl_resource_cfg_t res = {};
+  TESTASSERT(make_phy_csi_resource_cfg(cfg, &res) == true);
+  TESTASSERT(res.type == srsran_csi_hl_resource_cfg_t::SRSRAN_CSI_HL_RESOURCE_CFG_TYPE_IM);
+  TESTASSERT(res.csi_im.resource_set_id_list_count == 1);
+  TESTASSERT(res.csi_im.resource_set_id_list[0] == 0);
+
+  cfg.csi_res_cfg_id = 2;
+  cfg.csi_rs_res_set_list.set_nzp_csi_rs_ssb().nzp_csi_rs_res_set_list.push_back(1);
+  TESTASSERT(make_phy_csi_resource_cfg(cfg, &res) == true);
+  TESTASSERT(res.type == srsran_csi_hl_resource_cfg_t::SRSRAN_CSI_HL_RESOURCE_CFG_TYPE_NZP_CSI_RS_SSB);
+  TESTASSERT(res.nzp_csi_rs_ssb.nzp_csi_rs_resource_set_id_list_count == 1);
+  TESTASSERT(res.nzp_csi_rs_ssb.nzp_csi_rs_resource_set_id_list[0] == 1);
+  TESTASSERT(res.nzp_csi_rs_ssb.csi_ssb_rs_resource_set_id_list_count == 0);
+  return SRSRAN_SUCCESS;
+}
+
 int main()
 {
   auto& asn1_logger = srslog::fetch_basic_logger("ASN1", false);
@@ -879,6 +942,8 @@ int main()
   TESTASSERT(make_phy_pusch_scaling_test() == SRSRAN_SUCCESS);
   TESTASSERT(make_phy_zp_csi_rs_resource_test() == SRSRAN_SUCCESS);
   TESTASSERT(make_phy_nzp_csi_rs_resource_test() == SRSRAN_SUCCESS);
+  TESTASSERT(make_phy_csi_im_resource_test() == SRSRAN_SUCCESS);
+  TESTASSERT(make_phy_csi_resource_cfg_test() == SRSRAN_SUCCESS);
   TESTASSERT(fill_phy_pdsch_cfg_common_test() == SRSRAN_SUCCESS);
   TESTASSERT(fill_phy_pucch_cfg_common_test() == SRSRAN_SUCCESS);
   TESTASSERT(fill_phy_pusch_cfg_common_test() == SRSRAN_SUCCESS);

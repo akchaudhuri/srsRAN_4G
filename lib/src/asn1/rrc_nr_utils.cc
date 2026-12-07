@@ -1433,6 +1433,139 @@ bool make_phy_zp_csi_rs_resource(const asn1::rrc_nr::zp_csi_rs_res_s& zp_csi_rs_
   return true;
 }
 
+static bool make_phy_csi_res_periodicity(const asn1::rrc_nr::csi_res_periodicity_and_offset_c& p,
+                                         srsran_csi_rs_period_and_offset_t*                     out)
+{
+  using opts = asn1::rrc_nr::csi_res_periodicity_and_offset_c::types_opts::options;
+  switch (p.type()) {
+    case opts::slots4:
+      *out = {4, p.slots4()};
+      return true;
+    case opts::slots5:
+      *out = {5, p.slots5()};
+      return true;
+    case opts::slots8:
+      *out = {8, p.slots8()};
+      return true;
+    case opts::slots10:
+      *out = {10, p.slots10()};
+      return true;
+    case opts::slots16:
+      *out = {16, p.slots16()};
+      return true;
+    case opts::slots20:
+      *out = {20, p.slots20()};
+      return true;
+    case opts::slots32:
+      *out = {32, p.slots32()};
+      return true;
+    case opts::slots40:
+      *out = {40, p.slots40()};
+      return true;
+    case opts::slots64:
+      *out = {64, p.slots64()};
+      return true;
+    case opts::slots80:
+      *out = {80, p.slots80()};
+      return true;
+    case opts::slots160:
+      *out = {160, p.slots160()};
+      return true;
+    case opts::slots320:
+      *out = {320, p.slots320()};
+      return true;
+    case opts::slots640:
+      *out = {640, p.slots640()};
+      return true;
+    default:
+      asn1::log_warning("Invalid option for periodicity_and_offset %s", p.type().to_string());
+  }
+  return false;
+}
+
+bool make_phy_csi_im_resource(const asn1::rrc_nr::csi_im_res_s& csi_im_res, srsran_csi_im_resource_t* out)
+{
+  srsran_csi_im_resource_t res = {};
+  res.id                       = csi_im_res.csi_im_res_id;
+
+  if (not csi_im_res.csi_im_res_elem_pattern_present) {
+    asn1::log_warning("CSI-IM resource %d has no csi-IM-ResourceElementPattern", res.id);
+    return false;
+  }
+  const auto& pattern = csi_im_res.csi_im_res_elem_pattern;
+  switch (pattern.type()) {
+    case csi_im_res_s::csi_im_res_elem_pattern_c_::types_opts::pattern0:
+      res.pattern             = 0;
+      res.subcarrier_location = pattern.pattern0().subcarrier_location_p0.to_number();
+      res.symbol_location     = pattern.pattern0().symbol_location_p0;
+      break;
+    case csi_im_res_s::csi_im_res_elem_pattern_c_::types_opts::pattern1:
+      res.pattern             = 1;
+      res.subcarrier_location = pattern.pattern1().subcarrier_location_p1.to_number();
+      res.symbol_location     = pattern.pattern1().symbol_location_p1;
+      break;
+    default:
+      asn1::log_warning("Invalid option for csi-IM-ResourceElementPattern %s", pattern.type().to_string());
+      return false;
+  }
+
+  if (not csi_im_res.freq_band_present) {
+    asn1::log_warning("CSI-IM resource %d has no freqBand", res.id);
+    return false;
+  }
+  res.freq_band.start_rb = csi_im_res.freq_band.start_rb;
+  res.freq_band.nof_rb   = csi_im_res.freq_band.nrof_rbs;
+
+  // Only periodic CSI-IM is measured
+  if (not csi_im_res.periodicity_and_offset_present) {
+    asn1::log_warning("CSI-IM resource %d has no periodicityAndOffset (aperiodic not supported)", res.id);
+    return false;
+  }
+  if (not make_phy_csi_res_periodicity(csi_im_res.periodicity_and_offset, &res.periodicity)) {
+    return false;
+  }
+
+  *out = res;
+  return true;
+}
+
+bool make_phy_csi_resource_cfg(const asn1::rrc_nr::csi_res_cfg_s& csi_res_cfg, srsran_csi_hl_resource_cfg_t* out)
+{
+  srsran_csi_hl_resource_cfg_t cfg = {};
+  const auto&                  l   = csi_res_cfg.csi_rs_res_set_list;
+  switch (l.type()) {
+    case csi_res_cfg_s::csi_rs_res_set_list_c_::types_opts::nzp_csi_rs_ssb: {
+      cfg.type          = srsran_csi_hl_resource_cfg_t::SRSRAN_CSI_HL_RESOURCE_CFG_TYPE_NZP_CSI_RS_SSB;
+      const auto& sets  = l.nzp_csi_rs_ssb().nzp_csi_rs_res_set_list;
+      uint32_t    count = std::min((uint32_t)sets.size(), (uint32_t)SRSRAN_CSI_MAX_NOF_NZP_CSI_RS_RESOURCE_SETS_X_CONFIG);
+      for (uint32_t i = 0; i < count; i++) {
+        cfg.nzp_csi_rs_ssb.nzp_csi_rs_resource_set_id_list[i] = sets[i];
+      }
+      cfg.nzp_csi_rs_ssb.nzp_csi_rs_resource_set_id_list_count = count;
+      if (l.nzp_csi_rs_ssb().csi_ssb_res_set_list_present) {
+        cfg.nzp_csi_rs_ssb.csi_ssb_rs_resource_set_id_list[0]    = l.nzp_csi_rs_ssb().csi_ssb_res_set_list[0];
+        cfg.nzp_csi_rs_ssb.csi_ssb_rs_resource_set_id_list_count = 1;
+      }
+      break;
+    }
+    case csi_res_cfg_s::csi_rs_res_set_list_c_::types_opts::csi_im_res_set_list: {
+      cfg.type          = srsran_csi_hl_resource_cfg_t::SRSRAN_CSI_HL_RESOURCE_CFG_TYPE_IM;
+      const auto& sets  = l.csi_im_res_set_list();
+      uint32_t    count = std::min((uint32_t)sets.size(), (uint32_t)SRSRAN_CSI_MAX_NOF_CSI_IM_RESOURCE_SETS_X_CONFIG);
+      for (uint32_t i = 0; i < count; i++) {
+        cfg.csi_im.resource_set_id_list[i] = sets[i];
+      }
+      cfg.csi_im.resource_set_id_list_count = count;
+      break;
+    }
+    default:
+      asn1::log_warning("Invalid option for csi-RS-ResourceSetList %s", l.type().to_string());
+      return false;
+  }
+  *out = cfg;
+  return true;
+}
+
 bool make_phy_nzp_csi_rs_resource(const asn1::rrc_nr::nzp_csi_rs_res_s& asn1_nzp_csi_rs_res,
                                   srsran_csi_rs_nzp_resource_t*         out_csi_rs_nzp_resource)
 {

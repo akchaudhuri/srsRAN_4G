@@ -139,4 +139,13 @@ int srsran_ue_dl_nr_csi_measure_channel(const srsran_ue_dl_nr_t*           q,
                                         const srsran_csi_rs_nzp_set_t*     csi_rs_nzp_set,
                                         srsran_csi_channel_measurements_t* measurement);
 
+/**
+ * @brief Measures the CSI-IM resources of a set present in the current slot (noise plus interference EPRE)
+ * @return The number of CSI-IM resources measured, SRSRAN_ERROR code otherwise
+ */
+SRSRAN_API int srsran_ue_dl_nr_csi_measure_im(const srsran_ue_dl_nr_t*           q,
+                                              const srsran_slot_cfg_t*           slot_cfg,
+                                              const srsran_csi_im_set_t*         csi_im_set,
+                                              srsran_csi_channel_measurements_t* measurement);
+
 #endif // SRSRAN_UE_DL_NR_H

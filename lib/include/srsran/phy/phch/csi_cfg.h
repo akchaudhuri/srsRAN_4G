@@ -175,6 +175,35 @@ typedef struct SRSRAN_API {
 } srsran_csi_channel_measurements_t;
 
 /**
+ * @brief Source of the SINR used to quantify a CQI report
+ */
+typedef enum SRSRAN_API {
+  SRSRAN_CSI_SINR_SOURCE_NONE = 0, ///< No measurement available, CQI 1 reported
+  SRSRAN_CSI_SINR_SOURCE_SSB,      ///< First report: SSB SNR minus a margin
+  SRSRAN_CSI_SINR_SOURCE_NZP,      ///< NZP-CSI-RS SNR estimate (no CSI-IM measurement)
+  SRSRAN_CSI_SINR_SOURCE_IM,       ///< NZP-CSI-RS RSRP over CSI-IM EPRE
+} srsran_csi_sinr_source_t;
+
+/**
+ * @brief Parameters for quantifying CQI from measurements
+ */
+typedef struct SRSRAN_API {
+  float    snr_to_cqi_offset_db;   ///< Added to the measured SINR before the CQI mapping (calibration)
+  float    first_report_margin_db; ///< Subtracted from the SSB SNR for reports made before any CSI-RS measurement
+  uint32_t cqi_max;                ///< Upper limit for the reported CQI (1..15)
+  float    ssb_snr_db;             ///< Latest SSB SNR estimate in dB, NAN if not available
+} srsran_csi_quantify_cfg_t;
+
+/**
+ * @brief Information about a quantified CQI report, for logging
+ */
+typedef struct SRSRAN_API {
+  srsran_csi_sinr_source_t source;  ///< Where the SINR came from
+  float                    sinr_db; ///< SINR in dB before snr_to_cqi_offset_db (and after the margin for SSB)
+  uint32_t                 cqi;     ///< Reported CQI
+} srsran_csi_quantify_info_t;
+
+/**
  * @brief CSI report configuration
  * @note An unset report is marked with `cfg.type = SRSRAN_CSI_REPORT_TYPE_NONE`
  */

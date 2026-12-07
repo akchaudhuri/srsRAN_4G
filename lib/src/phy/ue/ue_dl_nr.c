@@ -635,3 +635,15 @@ int srsran_ue_dl_nr_csi_measure_channel(const srsran_ue_dl_nr_t*           q,
 
   return srsran_csi_rs_nzp_measure_channel(&q->carrier, slot_cfg, csi_rs_nzp_set, q->sf_symbols[0], measurement);
 }
+
+int srsran_ue_dl_nr_csi_measure_im(const srsran_ue_dl_nr_t*           q,
+                                   const srsran_slot_cfg_t*           slot_cfg,
+                                   const srsran_csi_im_set_t*         csi_im_set,
+                                   srsran_csi_channel_measurements_t* measurement)
+{
+  if (q == NULL || slot_cfg == NULL || csi_im_set == NULL || measurement == NULL) {
+    return SRSRAN_ERROR_INVALID_INPUTS;
+  }
+
+  return srsran_csi_im_measure(&q->carrier, slot_cfg, csi_im_set, q->sf_symbols[0], measurement);
+}

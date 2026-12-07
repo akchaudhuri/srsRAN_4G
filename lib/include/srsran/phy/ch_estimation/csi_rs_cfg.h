@@ -137,6 +137,24 @@ typedef struct SRSRAN_API {
   uint32_t                    count;                                        ///< Number of resources in the set
 } srsran_csi_rs_zp_set_t;
 
+/**
+ * @brief CSI-IM resource (TS 38.331 CSI-IM-Resource, TS 38.214 section 5.2.2.4)
+ * Pattern 0: subcarriers k, k+1 in symbols l, l+1. Pattern 1: subcarriers k..k+3 in symbol l.
+ */
+typedef struct SRSRAN_API {
+  uint32_t                          id;
+  uint32_t                          pattern;             ///< 0 or 1
+  uint32_t                          subcarrier_location; ///< k_CSI-IM: pattern 0: 0,2,..,10; pattern 1: 0,4,8
+  uint32_t                          symbol_location;     ///< l_CSI-IM: pattern 0: 0..12; pattern 1: 0..13
+  srsran_csi_rs_freq_occupation_t   freq_band;
+  srsran_csi_rs_period_and_offset_t periodicity;
+} srsran_csi_im_resource_t;
+
+typedef struct SRSRAN_API {
+  srsran_csi_im_resource_t data[SRSRAN_PHCH_CFG_MAX_NOF_CSI_RS_PER_SET]; ///< Resources
+  uint32_t                 count;                                        ///< Set to zero for not present
+} srsran_csi_im_set_t;
+
 SRSRAN_API bool srsran_csi_rs_resource_mapping_is_valid(const srsran_csi_rs_resource_mapping_t* res);
 
 SRSRAN_API uint32_t srsran_csi_rs_resource_mapping_info(const srsran_csi_rs_resource_mapping_t* res,

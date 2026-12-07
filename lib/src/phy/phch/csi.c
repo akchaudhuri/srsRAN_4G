@@ -28,10 +28,65 @@
 
 #define CSI_DEFAULT_ALPHA 0.5f
 
-/// Implements SNRI to CQI conversion
+#define CSI_DEFAULT_FIRST_REPORT_MARGIN_DB 3.0f
+
+/// Spectral efficiency (bit/RE) of each CQI entry, TS 38.214 Tables 5.2.2.1-2, 5.2.2.1-3 and 5.2.2.1-4 (CQI 1..15)
+static const float csi_cqi_se[3][15] = {
+    // Table 1 (64QAM)
+    {0.1523f, 0.2344f, 0.3770f, 0.6016f, 0.8770f, 1.1758f, 1.4766f, 1.9141f, 2.4063f, 2.7305f, 3.3223f, 3.9023f,
+     4.5234f, 5.1152f, 5.5547f},
+    // Table 2 (256QAM)
+    {0.1523f, 0.3770f, 0.8770f, 1.4766f, 1.9141f, 2.4063f, 2.7305f, 3.3223f, 3.9023f, 4.5234f, 5.1152f, 5.5547f,
+     6.2266f, 6.9141f, 7.4063f},
+    // Table 3 (low SE)
+    {0.0586f, 0.0977f, 0.1523f, 0.2344f, 0.3770f, 0.6016f, 0.8770f, 1.1758f, 1.4766f, 1.9141f, 2.4063f, 2.7305f,
+     3.3223f, 3.9023f, 4.5234f},
+};
+
+/// Measured implementation loss anchors: 10 % rv0 BLER point minus Shannon, AWGN, per-RE SNR (Advaya testbed)
+#define CSI_LOSS_SE_LO 2.5703f ///< MCS 16, 64QAM table: Qm 4, R 658/1024
+#define CSI_LOSS_DB_LO 2.36f   ///< measured
+#define CSI_LOSS_SE_HI 3.9023f ///< MCS 22, 64QAM table: Qm 6, R 666/1024
+#define CSI_LOSS_DB_HI 2.80f   ///< measured
+
+static float csi_loss_db(float se)
+{
+  if (se <= CSI_LOSS_SE_LO) {
+    return CSI_LOSS_DB_LO; // extrapolated (held)
+  }
+  if (se >= CSI_LOSS_SE_HI) {
+    return CSI_LOSS_DB_HI; // extrapolated (held)
+  }
+  return CSI_LOSS_DB_LO + (se - CSI_LOSS_SE_LO) * (CSI_LOSS_DB_HI - CSI_LOSS_DB_LO) / (CSI_LOSS_SE_HI - CSI_LOSS_SE_LO);
+}
+
+float srsran_csi_cqi_snr_threshold_db(srsran_csi_cqi_table_t table, uint32_t cqi)
+{
+  if ((uint32_t)table > (uint32_t)SRSRAN_CSI_CQI_TABLE_3 || cqi < 1 || cqi > 15) {
+    return NAN;
+  }
+  float se = csi_cqi_se[table][cqi - 1];
+  return 10.0f * log10f(powf(2.0f, se) - 1.0f) + csi_loss_db(se);
+}
+
+uint32_t srsran_csi_sinr_to_cqi(srsran_csi_cqi_table_t table, float sinr_db)
+{
+  if ((uint32_t)table > (uint32_t)SRSRAN_CSI_CQI_TABLE_3 || isnan(sinr_db)) {
+    return 0;
+  }
+  uint32_t cqi = 0;
+  for (uint32_t i = 1; i <= 15; i++) {
+    if (sinr_db >= srsran_csi_cqi_snr_threshold_db(table, i)) {
+      cqi = i;
+    }
+  }
+  return cqi;
+}
+
+/// Kept for compatibility: SNRI to CQI conversion
 uint32_t csi_snri_db_to_cqi(srsran_csi_cqi_table_t table, float snri_db)
 {
-  return 15;
+  return srsran_csi_sinr_to_cqi(table, snri_db);
 }
 
 // Implements CSI report triggers
@@ -45,23 +100,59 @@ static bool csi_report_trigger(const srsran_csi_hl_report_cfg_t* cfg, uint32_t s
   return false;
 }
 
+/// A measurement is valid once at least one CSI-RS (or CSI-IM) resource has been measured into it
+static bool csi_measurement_valid(const srsran_csi_channel_measurements_t* m)
+{
+  return m != NULL && m->K_csi_rs > 0;
+}
+
 static void csi_wideband_cri_ri_pmi_cqi_quantify(const srsran_csi_hl_report_cfg_t*        cfg,
                                                  const srsran_csi_channel_measurements_t* channel_meas,
                                                  const srsran_csi_channel_measurements_t* interf_meas,
-                                                 srsran_csi_report_value_t*               report_value)
+                                                 const srsran_csi_quantify_cfg_t*         q,
+                                                 srsran_csi_report_value_t*               report_value,
+                                                 srsran_csi_quantify_info_t*              info)
 {
-  // Take SNR by default
-  float wideband_sinr_db = channel_meas->wideband_snr_db;
+  srsran_csi_sinr_source_t source  = SRSRAN_CSI_SINR_SOURCE_NONE;
+  float                    sinr_db = NAN;
 
-  // If interference is provided, use the channel RSRP and interference EPRE to calculate the SINR
-  if (interf_meas != NULL) {
-    wideband_sinr_db = channel_meas->wideband_rsrp_dBm - interf_meas->wideband_epre_dBm;
+  if (csi_measurement_valid(channel_meas) && isfinite(channel_meas->wideband_rsrp_dBm)) {
+    if (csi_measurement_valid(interf_meas) && isfinite(interf_meas->wideband_epre_dBm)) {
+      // Channel RSRP over CSI-IM EPRE (both per resource element)
+      source  = SRSRAN_CSI_SINR_SOURCE_IM;
+      sinr_db = channel_meas->wideband_rsrp_dBm - interf_meas->wideband_epre_dBm;
+    } else if (isfinite(channel_meas->wideband_snr_db)) {
+      // No CSI-IM measurement: NZP-CSI-RS own SNR estimate
+      source  = SRSRAN_CSI_SINR_SOURCE_NZP;
+      sinr_db = channel_meas->wideband_snr_db;
+    }
+  }
+
+  // First report, before any CSI-RS measurement: SSB SNR minus margin
+  if (source == SRSRAN_CSI_SINR_SOURCE_NONE && isfinite(q->ssb_snr_db)) {
+    source  = SRSRAN_CSI_SINR_SOURCE_SSB;
+    sinr_db = q->ssb_snr_db - q->first_report_margin_db;
+  }
+
+  uint32_t cqi = 1; // No measurement at all
+  if (source != SRSRAN_CSI_SINR_SOURCE_NONE) {
+    cqi = srsran_csi_sinr_to_cqi(cfg->cqi_table, sinr_db + q->snr_to_cqi_offset_db);
+  }
+  uint32_t cqi_max = (q->cqi_max >= 1 && q->cqi_max <= 15) ? q->cqi_max : 15;
+  if (cqi > cqi_max) {
+    cqi = cqi_max;
   }
 
   // Fill quantified values
-  report_value->wideband_cri_ri_pmi_cqi.cqi = csi_snri_db_to_cqi(cfg->cqi_table, wideband_sinr_db);
+  report_value->wideband_cri_ri_pmi_cqi.cqi = cqi;
   report_value->wideband_cri_ri_pmi_cqi.ri  = 0;
   report_value->wideband_cri_ri_pmi_cqi.pmi = 0;
+
+  if (info != NULL) {
+    info->source  = source;
+    info->sinr_db = sinr_db;
+    info->cqi     = cqi;
+  }
 }
 
 static uint32_t csi_wideband_cri_ri_pmi_cqi_nof_bits(const srsran_csi_report_cfg_t* cfg)
@@ -159,7 +250,9 @@ int srsran_csi_new_nzp_csi_rs_measurement(
 
     // Look for the NZP-CSI reource set
     bool present = false;
-    for (uint32_t i = 0; i < SRSRAN_CSI_MAX_NOF_NZP_CSI_RS_RESOURCE_SETS_X_CONFIG && !present; i++) {
+    uint32_t nof_sets = SRSRAN_MIN(csi_resources[res_idx].nzp_csi_rs_ssb.nzp_csi_rs_resource_set_id_list_count,
+                                   SRSRAN_CSI_MAX_NOF_NZP_CSI_RS_RESOURCE_SETS_X_CONFIG);
+    for (uint32_t i = 0; i < nof_sets && !present; i++) {
       if (csi_resources[res_idx].nzp_csi_rs_ssb.nzp_csi_rs_resource_set_id_list[i] == nzp_csi_rs_id) {
         present = true;
       }
@@ -181,6 +274,47 @@ int srsran_csi_new_nzp_csi_rs_measurement(
     // Force rest
     measurements[res_idx].cri      = new_measure->cri;
     measurements[res_idx].K_csi_rs = new_measure->K_csi_rs;
+  }
+
+  return SRSRAN_SUCCESS;
+}
+
+int srsran_csi_new_csi_im_measurement(const srsran_csi_hl_resource_cfg_t csi_resources[SRSRAN_CSI_MAX_NOF_RESOURCES],
+                                      srsran_csi_channel_measurements_t  measurements[SRSRAN_CSI_MAX_NOF_RESOURCES],
+                                      const srsran_csi_channel_measurements_t* new_measure,
+                                      uint32_t                                 csi_im_set_id)
+{
+  if (csi_resources == NULL || measurements == NULL || new_measure == NULL) {
+    return SRSRAN_ERROR_INVALID_INPUTS;
+  }
+
+  for (uint32_t res_idx = 0; res_idx < SRSRAN_CSI_MAX_NOF_RESOURCES; res_idx++) {
+    if (csi_resources[res_idx].type != SRSRAN_CSI_HL_RESOURCE_CFG_TYPE_IM) {
+      continue;
+    }
+
+    bool     present = false;
+    uint32_t count   = SRSRAN_MIN(csi_resources[res_idx].csi_im.resource_set_id_list_count,
+                                SRSRAN_CSI_MAX_NOF_CSI_IM_RESOURCE_SETS_X_CONFIG);
+    for (uint32_t i = 0; i < count && !present; i++) {
+      present = (csi_resources[res_idx].csi_im.resource_set_id_list[i] == csi_im_set_id);
+    }
+    if (!present) {
+      continue;
+    }
+
+    // Average in dB, like the NZP-CSI-RS measurements. The first measurement replaces the zero-initialised value.
+    if (measurements[res_idx].K_csi_rs == 0) {
+      measurements[res_idx].wideband_epre_dBm = new_measure->wideband_epre_dBm;
+    } else {
+      measurements[res_idx].wideband_epre_dBm =
+          SRSRAN_VEC_EMA(new_measure->wideband_epre_dBm, measurements[res_idx].wideband_epre_dBm, CSI_DEFAULT_ALPHA);
+    }
+    measurements[res_idx].wideband_rsrp_dBm = NAN;
+    measurements[res_idx].wideband_snr_db   = NAN;
+    measurements[res_idx].cri               = new_measure->cri;
+    measurements[res_idx].K_csi_rs          = new_measure->K_csi_rs;
+    measurements[res_idx].nof_ports         = 1;
   }
 
   return SRSRAN_SUCCESS;
@@ -225,10 +359,19 @@ int srsran_csi_reports_generate(const srsran_csi_hl_cfg_t* cfg,
   return (int)count;
 }
 
-int srsran_csi_reports_quantify(const srsran_csi_report_cfg_t           reports[SRSRAN_CSI_SLOT_MAX_NOF_REPORT],
-                                const srsran_csi_channel_measurements_t measurements[SRSRAN_CSI_MAX_NOF_RESOURCES],
-                                srsran_csi_report_value_t               report_value[SRSRAN_CSI_SLOT_MAX_NOF_REPORT])
+int srsran_csi_reports_quantify_cfg(const srsran_csi_report_cfg_t           reports[SRSRAN_CSI_SLOT_MAX_NOF_REPORT],
+                                    const srsran_csi_channel_measurements_t measurements[SRSRAN_CSI_MAX_NOF_RESOURCES],
+                                    const srsran_csi_quantify_cfg_t*        cfg,
+                                    srsran_csi_report_value_t               report_value[SRSRAN_CSI_SLOT_MAX_NOF_REPORT],
+                                    srsran_csi_quantify_info_t              info[SRSRAN_CSI_SLOT_MAX_NOF_REPORT])
 {
+  const srsran_csi_quantify_cfg_t default_cfg = {
+      .snr_to_cqi_offset_db = 0.0f, .first_report_margin_db = CSI_DEFAULT_FIRST_REPORT_MARGIN_DB, .cqi_max = 15,
+      .ssb_snr_db = NAN};
+  if (cfg == NULL) {
+    cfg = &default_cfg;
+  }
+
   uint32_t count = 0;
 
   // Check inputs
@@ -239,7 +382,7 @@ int srsran_csi_reports_quantify(const srsran_csi_report_cfg_t           reports[
   // Iterate every possible configured CSI report
   for (uint32_t i = 0; i < SRSRAN_CSI_SLOT_MAX_NOF_REPORT; i++) {
     // If the report is the last one, break
-    if (reports->cfg.type == SRSRAN_CSI_REPORT_TYPE_NONE) {
+    if (reports[i].cfg.type == SRSRAN_CSI_REPORT_TYPE_NONE) {
       break;
     }
 
@@ -265,7 +408,8 @@ int srsran_csi_reports_quantify(const srsran_csi_report_cfg_t           reports[
     // Quantify measurements according to frequency and quantity configuration
     if (reports[i].cfg.freq_cfg == SRSRAN_CSI_REPORT_FREQ_WIDEBAND &&
         reports[i].cfg.quantity == SRSRAN_CSI_REPORT_QUANTITY_CRI_RI_PMI_CQI) {
-      csi_wideband_cri_ri_pmi_cqi_quantify(&reports[i].cfg, channel_meas, interf_meas, &report_value[count]);
+      csi_wideband_cri_ri_pmi_cqi_quantify(
+          &reports[i].cfg, channel_meas, interf_meas, cfg, &report_value[count], info != NULL ? &info[count] : NULL);
       count++;
     } else {
       ; // Ignore other types
@@ -273,6 +417,13 @@ int srsran_csi_reports_quantify(const srsran_csi_report_cfg_t           reports[
   }
 
   return (int)count;
+}
+
+int srsran_csi_reports_quantify(const srsran_csi_report_cfg_t           reports[SRSRAN_CSI_SLOT_MAX_NOF_REPORT],
+                                const srsran_csi_channel_measurements_t measurements[SRSRAN_CSI_MAX_NOF_RESOURCES],
+                                srsran_csi_report_value_t               report_value[SRSRAN_CSI_SLOT_MAX_NOF_REPORT])
+{
+  return srsran_csi_reports_quantify_cfg(reports, measurements, NULL, report_value, NULL);
 }
 
 int srsran_csi_part1_nof_bits(const srsran_csi_report_cfg_t* report_list, uint32_t nof_reports)

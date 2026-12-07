@@ -1078,6 +1078,100 @@ int srsran_csi_rs_zp_measure_channel(const srsran_carrier_nr_t*         carrier,
   return count;
 }
 
+int srsran_csi_im_measure(const srsran_carrier_nr_t*         carrier,
+                          const srsran_slot_cfg_t*           slot_cfg,
+                          const srsran_csi_im_set_t*         set,
+                          const cf_t*                        grid,
+                          srsran_csi_channel_measurements_t* measure)
+{
+  if (carrier == NULL || slot_cfg == NULL || set == NULL || grid == NULL || measure == NULL) {
+    return SRSRAN_ERROR;
+  }
+
+  uint32_t count    = 0;
+  float    epre_sum = 0.0f;
+  uint32_t cri      = 0;
+
+  for (uint32_t i = 0; i < SRSRAN_MIN(set->count, SRSRAN_PHCH_CFG_MAX_NOF_CSI_RS_PER_SET); i++) {
+    const srsran_csi_im_resource_t* res = &set->data[i];
+    if (!srsran_csi_rs_send(&res->periodicity, slot_cfg)) {
+      continue;
+    }
+
+    // Resource element pattern, TS 38.214 section 5.2.2.4
+    uint32_t k_list[4];
+    uint32_t l_list[2];
+    uint32_t nof_k = 0;
+    uint32_t nof_l = 0;
+    if (res->pattern == 0) {
+      if (res->subcarrier_location > 10 || res->subcarrier_location % 2 != 0 || res->symbol_location > 12) {
+        ERROR("Invalid CSI-IM pattern 0 location k=%d l=%d", res->subcarrier_location, res->symbol_location);
+        return SRSRAN_ERROR;
+      }
+      k_list[0] = res->subcarrier_location;
+      k_list[1] = res->subcarrier_location + 1;
+      l_list[0] = res->symbol_location;
+      l_list[1] = res->symbol_location + 1;
+      nof_k     = 2;
+      nof_l     = 2;
+    } else if (res->pattern == 1) {
+      if (res->subcarrier_location > 8 || res->subcarrier_location % 4 != 0 || res->symbol_location > 13) {
+        ERROR("Invalid CSI-IM pattern 1 location k=%d l=%d", res->subcarrier_location, res->symbol_location);
+        return SRSRAN_ERROR;
+      }
+      for (uint32_t k = 0; k < 4; k++) {
+        k_list[k] = res->subcarrier_location + k;
+      }
+      l_list[0] = res->symbol_location;
+      nof_k     = 4;
+      nof_l     = 1;
+    } else {
+      ERROR("Invalid CSI-IM pattern %d", res->pattern);
+      return SRSRAN_ERROR;
+    }
+
+    // PRB boundaries, in CRB, clipped to the carrier
+    uint32_t rb_begin = SRSRAN_MAX(carrier->start, res->freq_band.start_rb);
+    uint32_t rb_end   = SRSRAN_MIN(carrier->start + carrier->nof_prb, res->freq_band.start_rb + res->freq_band.nof_rb);
+    if (rb_end <= rb_begin) {
+      ERROR("CSI-IM resource %d does not overlap the carrier", res->id);
+      return SRSRAN_ERROR;
+    }
+
+    float    acc    = 0.0f;
+    uint32_t nof_re = 0;
+    for (uint32_t l_idx = 0; l_idx < nof_l; l_idx++) {
+      const cf_t* symbol = &grid[l_list[l_idx] * SRSRAN_NRE * carrier->nof_prb];
+      for (uint32_t n = rb_begin; n < rb_end; n++) {
+        for (uint32_t k_idx = 0; k_idx < nof_k; k_idx++) {
+          cf_t v = symbol[SRSRAN_NRE * (n - carrier->start) + k_list[k_idx]];
+          acc += __real__ v * __real__ v + __imag__ v * __imag__ v;
+          nof_re++;
+        }
+      }
+    }
+
+    if (count == 0) {
+      cri = res->id;
+    }
+    epre_sum += acc / (float)nof_re;
+    count++;
+  }
+
+  if (count == 0) {
+    return 0;
+  }
+
+  measure->cri               = cri;
+  measure->wideband_rsrp_dBm = NAN;
+  measure->wideband_epre_dBm = srsran_convert_power_to_dB(epre_sum / (float)count);
+  measure->wideband_snr_db   = NAN;
+  measure->K_csi_rs          = count;
+  measure->nof_ports         = 1;
+
+  return (int)count;
+}
+
 uint32_t srsran_csi_rs_measure_info(const srsran_csi_trs_measurements_t* measure, char* str, uint32_t str_len)
 {
   uint32_t len = 0;

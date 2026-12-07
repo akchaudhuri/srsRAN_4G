@@ -224,7 +224,10 @@ struct phy_args_nr_t {
   srsran_ue_dl_nr_args_t dl                    = {};
   srsran_ue_ul_nr_args_t ul                    = {};
   std::set<uint32_t>     fixed_sr              = {1};
-  uint32_t               fix_wideband_cqi      = 15; ///< Set to a non-zero value for fixing the wide-band CQI report
+  uint32_t               fix_wideband_cqi      = 0;  ///< 1..15 fixes the wide-band CQI report, 0 = dynamic
+  uint32_t               cqi_max               = 15; ///< Upper limit for the reported CQI
+  float                  snr_to_cqi_offset     = 0.0f; ///< dB added to the measured SINR before the CQI mapping
+  float cqi_first_report_margin_db = 3.0f; ///< dB subtracted from the SSB SNR for reports before any CSI-RS measurement
   bool                   store_pdsch_ko        = false;
   float                  trs_epre_ema_alpha    = 0.1f; ///< EPRE measurement exponential average alpha
   float                  trs_rsrp_ema_alpha    = 0.1f; ///< RSRP measurement exponential average alpha

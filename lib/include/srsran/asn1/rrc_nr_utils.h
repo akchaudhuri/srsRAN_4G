@@ -47,6 +47,8 @@ struct phys_cell_group_cfg_s;
 struct search_space_s;
 struct search_space_s;
 struct csi_report_cfg_s;
+struct csi_im_res_s;
+struct csi_res_cfg_s;
 struct ctrl_res_set_s;
 struct pdsch_time_domain_res_alloc_s;
 struct pusch_time_domain_res_alloc_s;
@@ -136,6 +138,9 @@ bool make_phy_zp_csi_rs_resource(const asn1::rrc_nr::zp_csi_rs_res_s& zp_csi_rs_
                                  srsran_csi_rs_zp_resource_t*         zp_csi_rs_resource);
 bool make_phy_nzp_csi_rs_resource(const asn1::rrc_nr::nzp_csi_rs_res_s& nzp_csi_rs_res,
                                   srsran_csi_rs_nzp_resource_t*         csi_rs_nzp_resource);
+bool make_phy_csi_im_resource(const asn1::rrc_nr::csi_im_res_s& csi_im_res, srsran_csi_im_resource_t* csi_im_resource);
+bool make_phy_csi_resource_cfg(const asn1::rrc_nr::csi_res_cfg_s& csi_res_cfg,
+                               srsran_csi_hl_resource_cfg_t*      csi_resource_cfg);
 bool make_phy_carrier_cfg(const asn1::rrc_nr::freq_info_dl_s& freq_info_dl, srsran_carrier_nr_t* carrier_nr);
 bool fill_phy_ssb_cfg(const srsran_carrier_nr_t&                         carrier,
                       const asn1::rrc_nr::serving_cell_cfg_common_sib_s& serv_cell_cfg,

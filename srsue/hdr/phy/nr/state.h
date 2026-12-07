@@ -28,6 +28,7 @@
 #include "srsran/interfaces/ue_nr_interfaces.h"
 #include "srsran/srsran.h"
 #include <array>
+#include <cmath>
 #include <mutex>
 #include <vector>
 
@@ -68,6 +69,7 @@ private:
   /// CSI-RS measurements
   std::mutex                                                                  csi_measurements_mutex;
   std::array<srsran_csi_channel_measurements_t, SRSRAN_CSI_MAX_NOF_RESOURCES> csi_measurements = {};
+  float ssb_snr_db = NAN; ///< SSB SNR estimate (EMA), used for CQI reports made before any CSI-RS measurement
 
   /// TRS measurements
   mutable std::mutex            trs_measurements_mutex;
@@ -96,14 +98,9 @@ public:
   /// Semaphore for aligning UL work
   srsran::tti_semaphore<void*> dl_ul_semaphore;
 
-  state()
-  {
-    // Hard-coded values, this should be set when the measurements take place
-    csi_measurements[0].K_csi_rs  = 1;
-    csi_measurements[0].nof_ports = 1;
-    csi_measurements[1].K_csi_rs  = 4;
-    csi_measurements[1].nof_ports = 1;
-  }
+  // CSI measurements start empty (K_csi_rs = 0) and become valid when the first CSI-RS or CSI-IM is measured, so the
+  // first CQI reports come from the SSB SNR.
+  state() = default;
 
   /**
    * @brief Stores a received UL DCI into the pending UL grant list
@@ -362,8 +359,10 @@ public:
     uci_data.value.sr                 = sr_count_positive;
   }
 
-  void
-  get_periodic_csi(const srsran::phy_cfg_nr_t& cfg, const srsran_slot_cfg_t& slot_cfg, srsran_uci_data_nr_t& uci_data)
+  void get_periodic_csi(const srsran::phy_cfg_nr_t& cfg,
+                        const srsran_slot_cfg_t&    slot_cfg,
+                        srsran_uci_data_nr_t&       uci_data,
+                        srsran_csi_quantify_info_t* info = nullptr)
   {
     // Generate report configurations
     int n = srsran_csi_reports_generate(&cfg.csi, &slot_cfg, uci_data.cfg.csi);
@@ -372,17 +371,28 @@ public:
     }
 
     // Quantify reports from measurements
-    n = srsran_csi_reports_quantify(uci_data.cfg.csi, csi_measurements.data(), uci_data.value.csi);
+    {
+      std::lock_guard<std::mutex> lock(csi_measurements_mutex);
+      srsran_csi_quantify_cfg_t   q = {};
+      q.snr_to_cqi_offset_db        = args.snr_to_cqi_offset;
+      q.first_report_margin_db      = args.cqi_first_report_margin_db;
+      q.cqi_max                     = args.cqi_max;
+      q.ssb_snr_db                  = ssb_snr_db;
+      n = srsran_csi_reports_quantify_cfg(uci_data.cfg.csi, csi_measurements.data(), &q, uci_data.value.csi, info);
+    }
     if (n > SRSRAN_SUCCESS) {
       uci_data.cfg.nof_csi = n;
     }
 
-    // Set fix wideband CQI if it is not zero nor greater than 15
-    if (args.fix_wideband_cqi != 0 && args.fix_wideband_cqi < 15) {
+    // Fixed wideband CQI: 1..15 forces the value, 0 means dynamic
+    if (args.fix_wideband_cqi >= 1 && args.fix_wideband_cqi <= 15) {
       for (uint32_t i = 0; i < uci_data.cfg.nof_csi; i++) {
         if (uci_data.cfg.csi[i].cfg.quantity == SRSRAN_CSI_REPORT_QUANTITY_CRI_RI_PMI_CQI &&
             uci_data.cfg.csi[i].cfg.freq_cfg == SRSRAN_CSI_REPORT_FREQ_WIDEBAND) {
           uci_data.value.csi[i].wideband_cri_ri_pmi_cqi.cqi = args.fix_wideband_cqi;
+          if (info != nullptr) {
+            info[i].cqi = args.fix_wideband_cqi;
+          }
         }
       }
     }
@@ -476,6 +486,25 @@ public:
   {
     std::lock_guard<std::mutex> lock(csi_measurements_mutex);
     csi_measurements = {};
+    ssb_snr_db       = NAN;
+  }
+
+  /**
+   * @brief Processes a new CSI-IM measurement (noise plus interference EPRE)
+   * @param cfg Physical layer configuration object
+   * @param new_measure New measurement
+   * @param csi_im_set_id CSI-IM resource set identifier
+   */
+  void new_csi_im_measurement(const srsran::phy_cfg_nr_t&              cfg,
+                              const srsran_csi_channel_measurements_t& new_measure,
+                              uint32_t                                 csi_im_set_id)
+  {
+    std::lock_guard<std::mutex> lock(csi_measurements_mutex);
+
+    if (srsran_csi_new_csi_im_measurement(cfg.csi.csi_resources, csi_measurements.data(), &new_measure, csi_im_set_id) <
+        SRSRAN_SUCCESS) {
+      ERROR("Error processing new CSI-IM measurement");
+    }
   }
 
   /**
@@ -533,7 +562,16 @@ public:
     measurements.wideband_snr_db                   = new_meas.snr_dB;
     measurements.nof_ports                         = 1; // Other values are not supported
     measurements.K_csi_rs                          = K_csi_rs;
-    new_nzp_csi_rs_channel_measurement(cfg, measurements, resource_set_id);
+    if (K_csi_rs == 0) {
+      // SSB measurement: kept apart from the NZP-CSI-RS channel measurements, used only for the first CQI reports
+      std::lock_guard<std::mutex> lock(csi_measurements_mutex);
+      if (std::isfinite(new_meas.snr_dB)) {
+        ssb_snr_db = std::isfinite(ssb_snr_db) ? SRSRAN_VEC_EMA(new_meas.snr_dB, ssb_snr_db, args.trs_sinr_ema_alpha)
+                                               : new_meas.snr_dB;
+      }
+    } else {
+      new_nzp_csi_rs_channel_measurement(cfg, measurements, resource_set_id);
+    }
 
     // Update tracking information
     trs_measurements_mutex.lock();

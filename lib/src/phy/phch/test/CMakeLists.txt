@@ -699,3 +699,10 @@ add_executable(pdcch_nr_test pdcch_nr_test.c)
 target_link_libraries(pdcch_nr_test srsran_phy)
 add_nr_test(pdcch_nr_test_non_interleaved pdcch_nr_test)
 add_nr_test(pdcch_nr_test_interleaved pdcch_nr_test -I)
+
+########################################################################
+# NR CQI reporting (Advaya issue #10)
+########################################################################
+add_executable(csi_cqi_test csi_cqi_test.c)
+target_link_libraries(csi_cqi_test srsran_phy)
+add_nr_test(csi_cqi_test csi_cqi_test)

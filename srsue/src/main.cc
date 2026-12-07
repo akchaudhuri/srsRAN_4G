@@ -284,7 +284,7 @@ static int parse_args(all_args_t* args, int argc, char* argv[])
 
     ("phy.cqi_fixed",
      bpo::value<int>(&args->phy.cqi_fixed)->default_value(-1),
-     "Fixes the reported CQI to a constant value. Default disabled.")
+     "Fixes the reported CQI to a constant value (1..15). 0 or negative: dynamic CQI. Default dynamic.")
 
     ("phy.sfo_correct_period",
      bpo::value<uint32_t>(&args->phy.sfo_correct_period)->default_value(DEFAULT_SAMPLE_OFFSET_CORRECT_PERIOD),
@@ -392,6 +392,10 @@ static int parse_args(all_args_t* args, int argc, char* argv[])
     ("phy.snr_to_cqi_offset",
      bpo::value<float>(&args->phy.snr_to_cqi_offset)->default_value(0),
      "Sets an offset in the SNR to CQI table. This is used to adjust the reported CQI.")
+
+    ("phy.cqi_first_report_margin_db",
+     bpo::value<float>(&args->phy.cqi_first_report_margin_db)->default_value(3.0f),
+     "NR: CQI reports made before any CSI-RS measurement use the SSB SNR minus this margin (dB). Default 3.")
 
     ("phy.sss_algorithm",
      bpo::value<string>(&args->phy.sss_algorithm)->default_value("full"),

@@ -235,6 +235,7 @@ private:
   srsran::static_circular_map<uint32_t, srsran_pucch_nr_resource_t, 128> pucch_res_list;
   std::map<uint32_t, srsran_csi_rs_zp_resource_t>                        csi_rs_zp_res;
   std::map<uint32_t, srsran_csi_rs_nzp_resource_t>                       csi_rs_nzp_res;
+  std::map<uint32_t, srsran_csi_im_resource_t>     csi_im_res;
 
   bool apply_cell_group_cfg(const asn1::rrc_nr::cell_group_cfg_s& cell_group_cfg);
   bool update_cell_group_cfg(const asn1::rrc_nr::cell_group_cfg_s& cell_group_cfg);

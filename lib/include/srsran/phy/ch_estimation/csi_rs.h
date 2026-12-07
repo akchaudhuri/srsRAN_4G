@@ -191,4 +191,21 @@ SRSRAN_API int srsran_csi_rs_zp_measure_channel(const srsran_carrier_nr_t*      
                                                 const cf_t*                        grid,
                                                 srsran_csi_channel_measurements_t* measure);
 
+/**
+ * @brief Measures the EPRE on the resource elements of the CSI-IM resources in a set that are present in this slot
+ * (TS 38.214 section 5.2.2.4). The gNB does not transmit on them, so the EPRE is the noise plus interference per RE.
+ * @param carrier Provides carrier configuration
+ * @param slot_cfg Provides current slot
+ * @param set Provides the CSI-IM resource set
+ * @param grid Resource grid
+ * @param measure Provides CSI measurement: wideband_epre_dBm, K_csi_rs (number of resources measured) and cri
+ * @return The number of CSI-IM resources measured in this slot if the configuration is right, SRSRAN_ERROR code
+ * otherwise
+ */
+SRSRAN_API int srsran_csi_im_measure(const srsran_carrier_nr_t*         carrier,
+                                     const srsran_slot_cfg_t*           slot_cfg,
+                                     const srsran_csi_im_set_t*         set,
+                                     const cf_t*                        grid,
+                                     srsran_csi_channel_measurements_t* measure);
+
 #endif // SRSRAN_CSI_RS_H_

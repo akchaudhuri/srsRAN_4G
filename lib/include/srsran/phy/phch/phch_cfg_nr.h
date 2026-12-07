@@ -225,6 +225,9 @@ typedef struct SRSRAN_API {
   /// PDSCH Periodic NZP-CSI-RS set, indexed by nzp-CSI-ResourceSetId
   srsran_csi_rs_nzp_set_t nzp_csi_rs_sets[SRSRAN_PHCH_CFG_MAX_NOF_CSI_RS_SETS];
 
+  /// Periodic CSI-IM resource sets, indexed by csi-IM-ResourceSetId
+  srsran_csi_im_set_t csi_im_sets[SRSRAN_PHCH_CFG_MAX_NOF_CSI_RS_SETS];
+
   /// PUSCH only
   srsran_beta_offsets_t beta_offsets;              /// Semi-static only.
   bool                  enable_transform_precoder; /// Enables transform precoding
