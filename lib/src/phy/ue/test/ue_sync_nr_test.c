@@ -82,6 +82,7 @@ typedef struct {
   srsran_timestamp_t     timestamp;
   srsran_channel_awgn_t  awgn;
   srsran_channel_delay_t delay;
+  uint32_t               nof_ssb_blank; // Number of upcoming SSB occasions transmitted without the SSB
 } test_context_t;
 
 static void run_channel(test_context_t* ctx)
@@ -178,7 +179,10 @@ static int recv_callback(void* ptr, cf_t** rx_buffer, uint32_t nof_samples, srsr
     // Reset buffer
     srsran_vec_cf_zero(buffer, sf_len);
 
-    if (ctx->sf_idx % (SRSRAN_NOF_SF_X_FRAME / 2) == 0) {
+    if (ctx->sf_idx % (SRSRAN_NOF_SF_X_FRAME / 2) == 0 && ctx->nof_ssb_blank > 0) {
+      // Blank SSB occasion (deep fade): the UE's PBCH decode fails here
+      ctx->nof_ssb_blank--;
+    } else if (ctx->sf_idx % (SRSRAN_NOF_SF_X_FRAME / 2) == 0) {
       // Prepare PBCH message
       srsran_pbch_msg_nr_t pbch_msg = {};
       pbch_msg.ssb_idx              = 0;
@@ -250,6 +254,70 @@ static int test_case_1(srsran_ue_sync_nr_t* ue_sync)
   return SRSRAN_SUCCESS;
 }
 
+// Blank nof_blank consecutive SSB occasions once the UE is tracking. The UE must go out-of-sync if and only if
+// pbch_fail_max <= nof_blank, and be tracking again afterwards.
+static int test_case_pbch_fail_max(uint32_t pbch_fail_max, uint32_t nof_blank)
+{
+  int                 ret     = SRSRAN_ERROR;
+  test_context_t      ctx     = {};
+  srsran_ue_sync_nr_t ue_sync = {};
+
+  srsran_ue_sync_nr_args_t ue_sync_args = {};
+  ue_sync_args.max_srate_hz             = srate_hz;
+  ue_sync_args.min_scs                  = carrier_scs;
+  ue_sync_args.recv_obj                 = &ctx;
+  ue_sync_args.recv_callback            = &recv_callback;
+  ue_sync_args.disable_cfo              = true;
+  ue_sync_args.pbch_fail_max            = pbch_fail_max;
+
+  srsran_ue_sync_nr_cfg_t ue_sync_cfg = {};
+  ue_sync_cfg.ssb.srate_hz            = srate_hz;
+  ue_sync_cfg.ssb.center_freq_hz      = center_frequency_hz;
+  ue_sync_cfg.ssb.ssb_freq_hz         = ssb_frequency_hz;
+  ue_sync_cfg.ssb.scs                 = ssb_scs;
+  ue_sync_cfg.ssb.pattern             = ssb_pattern;
+  ue_sync_cfg.ssb.duplex_mode         = duplex_mode;
+  ue_sync_cfg.N_id                    = pci;
+
+  if (test_context_init(&ctx) < SRSRAN_SUCCESS || srsran_ue_sync_nr_init(&ue_sync, &ue_sync_args) < SRSRAN_SUCCESS ||
+      srsran_ue_sync_nr_set_cfg(&ue_sync, &ue_sync_cfg) < SRSRAN_SUCCESS) {
+    ERROR("Init");
+    goto clean_exit;
+  }
+
+  // Acquire and track for a while
+  srsran_ue_sync_nr_outcome_t outcome  = {};
+  uint32_t                    in_sync  = 0;
+  for (uint32_t sf = 0; sf < 200 && in_sync < 50; sf++) {
+    TESTASSERT(srsran_ue_sync_nr_zerocopy(&ue_sync, &buffer, &outcome) == SRSRAN_SUCCESS);
+    in_sync = outcome.in_sync ? in_sync + 1 : 0;
+  }
+  TESTASSERT(in_sync >= 50);
+
+  // Blank the next SSB occasions; count subframes out-of-sync over them and a margin
+  ctx.nof_ssb_blank    = nof_blank;
+  uint32_t nof_oos     = 0;
+  uint32_t nof_sf_test = (nof_blank + 4) * (SRSRAN_NOF_SF_X_FRAME / 2) + 20;
+  for (uint32_t sf = 0; sf < nof_sf_test; sf++) {
+    TESTASSERT(srsran_ue_sync_nr_zerocopy(&ue_sync, &buffer, &outcome) == SRSRAN_SUCCESS);
+    nof_oos += outcome.in_sync ? 0 : 1;
+  }
+  printf("pbch_fail_max=%d, %d blank SSB occasions: %d subframes out-of-sync, in-sync at the end: %s\n",
+         pbch_fail_max,
+         nof_blank,
+         nof_oos,
+         outcome.in_sync ? "yes" : "no");
+  TESTASSERT((nof_oos > 0) == (pbch_fail_max <= nof_blank));
+  TESTASSERT(outcome.in_sync);
+
+  ret = SRSRAN_SUCCESS;
+
+clean_exit:
+  srsran_ue_sync_nr_free(&ue_sync);
+  test_context_free(&ctx);
+  return ret;
+}
+
 int main(int argc, char** argv)
 {
   int ret = SRSRAN_ERROR;
@@ -306,6 +374,13 @@ int main(int argc, char** argv)
 
   if (test_case_1(&ue_sync) != SRSRAN_SUCCESS) {
     ERROR("test case failed");
+  }
+
+  // PBCH failure hysteresis: upstream behaviour (out-of-sync on the first failure) and tolerated failures
+  if (test_case_pbch_fail_max(1, 1) != SRSRAN_SUCCESS || test_case_pbch_fail_max(1, 3) != SRSRAN_SUCCESS ||
+      test_case_pbch_fail_max(4, 3) != SRSRAN_SUCCESS || test_case_pbch_fail_max(4, 4) != SRSRAN_SUCCESS) {
+    ERROR("PBCH failure hysteresis test failed");
+    goto clean_exit;
   }
 
   ret = SRSRAN_SUCCESS;

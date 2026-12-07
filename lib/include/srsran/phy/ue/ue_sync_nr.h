@@ -51,6 +51,7 @@ typedef struct SRSRAN_API {
   // Signal detection thresholds and averaging coefficients
   float pbch_dmrs_thr; ///< NR-PBCH DMRS threshold for blind decoding, set to 0 for default
   float cfo_alpha;     ///< Exponential Moving Average (EMA) alpha coefficient for CFO
+  uint32_t pbch_fail_max; ///< Consecutive PBCH CRC failures while tracking before returning to find (0 or 1: on the first)
 
   // Receive callback
   void* recv_obj;                               ///< Receive object
@@ -76,6 +77,8 @@ typedef struct SRSRAN_API {
   uint32_t                      sf_idx;                ///< Current subframe index (0-9)
   uint32_t                      sfn;                   ///< Current system frame number (0-1023)
   srsran_csi_trs_measurements_t feedback;              ///< Feedback measurements
+  uint32_t                      pbch_fail_count;       ///< Consecutive PBCH CRC failures while tracking
+  uint32_t                      pbch_fail_max;         ///< Failures tolerated before returning to find (>= 1)
 
   // Components
   srsran_ssb_t ssb;        ///< SSB internal object

@@ -228,6 +228,7 @@ struct phy_args_nr_t {
   uint32_t               cqi_max               = 15; ///< Upper limit for the reported CQI
   float                  snr_to_cqi_offset     = 0.0f; ///< dB added to the measured SINR before the CQI mapping
   float cqi_first_report_margin_db = 3.0f; ///< dB subtracted from the SSB SNR for reports before any CSI-RS measurement
+  uint32_t pbch_fail_max = 1; ///< Consecutive PBCH CRC failures while tracking before out-of-sync (1: on the first)
   bool                   store_pdsch_ko        = false;
   float                  trs_epre_ema_alpha    = 0.1f; ///< EPRE measurement exponential average alpha
   float                  trs_rsrp_ema_alpha    = 0.1f; ///< RSRP measurement exponential average alpha

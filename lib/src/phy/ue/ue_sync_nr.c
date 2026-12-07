@@ -37,6 +37,7 @@ int srsran_ue_sync_nr_init(srsran_ue_sync_nr_t* q, const srsran_ue_sync_nr_args_
   q->nof_rx_channels = args->nof_rx_channels == 0 ? 1 : args->nof_rx_channels;
   q->disable_cfo     = args->disable_cfo;
   q->cfo_alpha       = isnormal(args->cfo_alpha) ? args->cfo_alpha : UE_SYNC_NR_DEFAULT_CFO_ALPHA;
+  q->pbch_fail_max   = args->pbch_fail_max == 0 ? 1 : args->pbch_fail_max;
 
   // Initialise SSB
   srsran_ssb_args_t ssb_args = {};
@@ -97,7 +98,8 @@ int srsran_ue_sync_nr_set_cfg(srsran_ue_sync_nr_t* q, const srsran_ue_sync_nr_cf
   }
 
   // Transition to find
-  q->state = SRSRAN_UE_SYNC_NR_STATE_FIND;
+  q->state           = SRSRAN_UE_SYNC_NR_STATE_FIND;
+  q->pbch_fail_count = 0;
 
   return SRSRAN_SUCCESS;
 }
@@ -204,11 +206,18 @@ static int ue_sync_nr_run_track(srsran_ue_sync_nr_t* q, cf_t* buffer)
     return SRSRAN_ERROR;
   }
 
-  // If the PBCH message was NOT decoded, transition to find
+  // If the PBCH message was NOT decoded, keep tracking on the current timing until pbch_fail_max consecutive
+  // failures, then transition to find. A single failed PBCH at low SNR or in a fade is not loss of sync, and the
+  // measurements of a failed occasion are not used.
   if (!pbch_msg.crc) {
-    q->state = SRSRAN_UE_SYNC_NR_STATE_FIND;
+    q->pbch_fail_count++;
+    if (q->pbch_fail_count >= q->pbch_fail_max) {
+      q->state           = SRSRAN_UE_SYNC_NR_STATE_FIND;
+      q->pbch_fail_count = 0;
+    }
     return SRSRAN_SUCCESS;
   }
+  q->pbch_fail_count = 0;
 
   return ue_sync_nr_update_ssb(q, &measurements, &pbch_msg);
 }

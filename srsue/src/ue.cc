@@ -99,6 +99,7 @@ int ue::init(const all_args_t& args_)
   phy_args_nr.cqi_max = (args.phy.cqi_max >= 1 && args.phy.cqi_max <= 15) ? (uint32_t)args.phy.cqi_max : 15;
   phy_args_nr.snr_to_cqi_offset          = args.phy.snr_to_cqi_offset;
   phy_args_nr.cqi_first_report_margin_db = args.phy.cqi_first_report_margin_db;
+  phy_args_nr.pbch_fail_max              = args.phy.nr_pbch_fail_max;
 
   // init layers
   if (args.phy.nof_lte_carriers == 0) {

@@ -397,6 +397,11 @@ static int parse_args(all_args_t* args, int argc, char* argv[])
      bpo::value<float>(&args->phy.cqi_first_report_margin_db)->default_value(3.0f),
      "NR: CQI reports made before any CSI-RS measurement use the SSB SNR minus this margin (dB). Default 3.")
 
+    ("phy.nr_pbch_fail_max",
+     bpo::value<uint32_t>(&args->phy.nr_pbch_fail_max)->default_value(1),
+     "NR: consecutive PBCH CRC failures at SSB occasions while tracking before the UE declares out-of-sync and "
+     "searches for the SSB again. Default 1 (on the first failure).")
+
     ("phy.sss_algorithm",
      bpo::value<string>(&args->phy.sss_algorithm)->default_value("full"),
      "Selects the SSS estimation algorithm.")

@@ -312,6 +312,16 @@ void sync_sa::run_state_cell_camping()
     return;
   }
 
+  // The slot just received is the one before the synchroniser's next slot. A skipped (out-of-sync) slot still
+  // consumes a slot of samples but does not advance tti, so after re-acquisition tti would lag the cell by the
+  // number of skipped slots (a whole number of frames, since the SSB is found again on an SSB occasion): every
+  // periodic resource (SR, CSI-RS, CSI reports) would then be off. Take the slot index from the decoded MIB.
+  uint32_t sync_tti = TTI_SUB(slot_synchronizer.get_slot_cfg().idx, 1);
+  if (sync_tti != tti) {
+    logger.warning("SYNC: slot index realigned to the cell after re-acquisition: tti=%d -> %d", tti, sync_tti);
+    tti = sync_tti;
+  }
+
   srsran::phy_common_interface::worker_context_t context;
   context.sf_idx     = tti;
   context.worker_ptr = nr_worker;

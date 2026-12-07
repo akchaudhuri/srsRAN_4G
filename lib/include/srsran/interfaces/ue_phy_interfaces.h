@@ -97,6 +97,7 @@ struct phy_args_t {
   uint32_t    estimator_fil_order          = 4;
   float       snr_to_cqi_offset            = 0.0f;
   float       cqi_first_report_margin_db   = 3.0f; ///< NR: dB below the SSB SNR for the first CQI reports
+  uint32_t    nr_pbch_fail_max             = 1;    ///< NR: consecutive PBCH CRC failures before out-of-sync
   std::string sss_algorithm                = "full";
   float       rx_gain_offset               = 62;
   bool        pdsch_csi_enabled            = true;
