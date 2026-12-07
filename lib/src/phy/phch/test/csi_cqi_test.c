@@ -56,9 +56,12 @@ static int test_thresholds(void)
   TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 1), shannon_db(0.1523f) + 2.36f, 0.01f));
   TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 9), shannon_db(2.4063f) + 2.36f, 0.01f));
 
-  // Between measured points the loss is linear in SE: CQI 10 (SE 2.7305) between MCS 16 and 22
-  float loss10 = 2.36f + (2.7305f - 2.5703f) * (2.80f - 2.36f) / (3.9023f - 2.5703f);
-  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 10), shannon_db(2.7305f) + loss10, 0.01f));
+  // CQI 10 (SE 2.7305) is the measured MCS 18 point: 10.54 dB
+  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 10), 10.54f, 0.02f));
+
+  // Between measured points the loss is linear in SE: CQI 11 (SE 3.3223) between MCS 18 and 22
+  float loss11 = 3.03f + (3.3223f - 2.7305f) * (2.80f - 3.03f) / (3.9023f - 2.7305f);
+  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 11), shannon_db(3.3223f) + loss11, 0.01f));
 
   // Above SE 5.5547 the loss is held at 5.42 dB (table 2, CQI 15, SE 7.4063: extrapolated)
   TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_2, 15), shannon_db(7.4063f) + 5.42f, 0.01f));

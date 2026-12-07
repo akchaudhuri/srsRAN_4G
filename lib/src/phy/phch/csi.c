@@ -45,9 +45,10 @@ static const float csi_cqi_se[3][15] = {
 
 /// Measured implementation loss: 10 % first-transmission BLER point minus the Shannon SNR, AWGN, per-RE SINR (Advaya
 /// testbed, srsUE over ZMQ). One point per measured MCS of the 64QAM table, by spectral efficiency. The loss grows with
-/// the code rate (R 0.64 -> 0.93: 2.4 -> 5.4 dB), so a constant loss cannot be extrapolated to the top CQIs.
-static const float csi_loss_se[] = {2.5703f, 3.9023f, 4.5234f, 5.1152f, 5.5547f}; ///< MCS 16, 22, 24, 26, 28
-static const float csi_loss_db[] = {2.36f, 2.80f, 3.69f, 4.23f, 5.42f};
+/// the code rate (R 0.64 -> 0.93: 2.4 -> 5.4 dB), so a constant loss cannot be extrapolated to the top CQIs. It also
+/// steps up by 0.7 dB from 16QAM (MCS 16) to low-rate 64QAM (MCS 18) at almost the same SE.
+static const float csi_loss_se[] = {2.5703f, 2.7305f, 3.9023f, 4.5234f, 5.1152f, 5.5547f}; ///< MCS 16, 18, 22, 24, 26, 28
+static const float csi_loss_db[] = {2.36f, 3.03f, 2.80f, 3.69f, 4.23f, 5.42f};
 #define CSI_LOSS_NOF_POINTS (sizeof(csi_loss_se) / sizeof(csi_loss_se[0]))
 
 /// Loss at a spectral efficiency: linear in SE between measured points, held at the end points outside them
