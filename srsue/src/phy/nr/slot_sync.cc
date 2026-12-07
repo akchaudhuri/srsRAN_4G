@@ -58,6 +58,7 @@ bool slot_sync::init(const args_t& args, stack_interface_phy_nr* stack_, srsran:
   ue_sync_nr_args.disable_cfo              = args.disable_cfo;
   ue_sync_nr_args.pbch_dmrs_thr            = args.pbch_dmrs_thr;
   ue_sync_nr_args.cfo_alpha                = args.cfo_alpha;
+  ue_sync_nr_args.pbch_fail_max            = args.pbch_fail_max;
   ue_sync_nr_args.recv_obj                 = this;
   ue_sync_nr_args.recv_callback            = slot_sync_recv_callback;
 

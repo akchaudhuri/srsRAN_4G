@@ -53,6 +53,7 @@ public:
     bool                        disable_cfo     = false;
     float                       pbch_dmrs_thr   = 0.0f; ///< PBCH DMRS correlation detection threshold (0 means auto)
     float                       cfo_alpha       = 0.0f; ///< CFO averaging alpha (0 means auto)
+    uint32_t                    pbch_fail_max   = 1;    ///< Consecutive PBCH failures before out-of-sync
     int                         thread_priority = 1;
 
     cell_search::args_t get_cell_search() const
@@ -68,6 +69,7 @@ public:
       ret.max_srate_hz      = srate_hz;
       ret.nof_rx_channels   = nof_rx_channels;
       ret.ssb_min_scs       = ssb_min_scs;
+      ret.pbch_fail_max     = pbch_fail_max;
 
       return ret;
     }
