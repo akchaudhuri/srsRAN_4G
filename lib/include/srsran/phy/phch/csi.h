@@ -59,10 +59,11 @@ srsran_csi_new_csi_im_measurement(const srsran_csi_hl_resource_cfg_t csi_resourc
  * entry reaches 10 % first-transmission BLER in AWGN.
  *
  * TS 38.214 defines modulation and code rate per CQI but no SNR thresholds. The thresholds here are the Shannon SNR of
- * the entry's spectral efficiency plus an implementation loss. The loss was measured on the Advaya testbed (srsUE with
- * ZMQ, AWGN) at two points only: 2.36 dB at SE 2.5703 (MCS 16) and 2.80 dB at SE 3.9023 (MCS 22). It is interpolated
- * linearly in SE between them and held constant outside. Every entry other than SE 2.5703 and 3.9023 is therefore an
- * extrapolation.
+ * the entry's spectral efficiency plus an implementation loss measured on the Advaya testbed (srsUE with ZMQ, AWGN,
+ * per-RE SINR, 10 % first-transmission BLER) for the 64QAM-table MCS 16, 22, 24, 26 and 28 (SE 2.5703, 3.9023, 4.5234,
+ * 5.1152, 5.5547; loss 2.36, 2.80, 3.69, 4.23, 5.42 dB). The loss grows with the code rate. It is interpolated linearly
+ * in SE between measured points and held at the end values outside them, so entries other than those SEs (table 1:
+ * CQI 12-15 are measured) are interpolations or extrapolations.
  * @param table CQI table
  * @param cqi CQI index (1..15)
  * @return The threshold in dB, NAN if the inputs are invalid

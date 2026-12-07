@@ -43,21 +43,26 @@ static const float csi_cqi_se[3][15] = {
      3.3223f, 3.9023f, 4.5234f},
 };
 
-/// Measured implementation loss anchors: 10 % rv0 BLER point minus Shannon, AWGN, per-RE SNR (Advaya testbed)
-#define CSI_LOSS_SE_LO 2.5703f ///< MCS 16, 64QAM table: Qm 4, R 658/1024
-#define CSI_LOSS_DB_LO 2.36f   ///< measured
-#define CSI_LOSS_SE_HI 3.9023f ///< MCS 22, 64QAM table: Qm 6, R 666/1024
-#define CSI_LOSS_DB_HI 2.80f   ///< measured
+/// Measured implementation loss: 10 % first-transmission BLER point minus the Shannon SNR, AWGN, per-RE SINR (Advaya
+/// testbed, srsUE over ZMQ). One point per measured MCS of the 64QAM table, by spectral efficiency. The loss grows with
+/// the code rate (R 0.64 -> 0.93: 2.4 -> 5.4 dB), so a constant loss cannot be extrapolated to the top CQIs.
+static const float csi_loss_se[] = {2.5703f, 3.9023f, 4.5234f, 5.1152f, 5.5547f}; ///< MCS 16, 22, 24, 26, 28
+static const float csi_loss_db[] = {2.36f, 2.80f, 3.69f, 4.23f, 5.42f};
+#define CSI_LOSS_NOF_POINTS (sizeof(csi_loss_se) / sizeof(csi_loss_se[0]))
 
-static float csi_loss_db(float se)
+/// Loss at a spectral efficiency: linear in SE between measured points, held at the end points outside them
+static float csi_loss_db_at(float se)
 {
-  if (se <= CSI_LOSS_SE_LO) {
-    return CSI_LOSS_DB_LO; // extrapolated (held)
+  if (se <= csi_loss_se[0]) {
+    return csi_loss_db[0];
   }
-  if (se >= CSI_LOSS_SE_HI) {
-    return CSI_LOSS_DB_HI; // extrapolated (held)
+  for (uint32_t i = 1; i < CSI_LOSS_NOF_POINTS; i++) {
+    if (se <= csi_loss_se[i]) {
+      return csi_loss_db[i - 1] + (se - csi_loss_se[i - 1]) * (csi_loss_db[i] - csi_loss_db[i - 1]) /
+                                      (csi_loss_se[i] - csi_loss_se[i - 1]);
+    }
   }
-  return CSI_LOSS_DB_LO + (se - CSI_LOSS_SE_LO) * (CSI_LOSS_DB_HI - CSI_LOSS_DB_LO) / (CSI_LOSS_SE_HI - CSI_LOSS_SE_LO);
+  return csi_loss_db[CSI_LOSS_NOF_POINTS - 1];
 }
 
 float srsran_csi_cqi_snr_threshold_db(srsran_csi_cqi_table_t table, uint32_t cqi)
@@ -66,7 +71,7 @@ float srsran_csi_cqi_snr_threshold_db(srsran_csi_cqi_table_t table, uint32_t cqi
     return NAN;
   }
   float se = csi_cqi_se[table][cqi - 1];
-  return 10.0f * log10f(powf(2.0f, se) - 1.0f) + csi_loss_db(se);
+  return 10.0f * log10f(powf(2.0f, se) - 1.0f) + csi_loss_db_at(se);
 }
 
 uint32_t srsran_csi_sinr_to_cqi(srsran_csi_cqi_table_t table, float sinr_db)
