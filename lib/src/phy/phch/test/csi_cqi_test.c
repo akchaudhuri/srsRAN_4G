@@ -52,9 +52,17 @@ static int test_thresholds(void)
   TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 14), 19.50f, 0.02f));
   TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 15), 22.05f, 0.02f));
 
-  // Below SE 2.5703 the loss is held at 2.36 dB (extrapolated)
-  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 1), shannon_db(0.1523f) + 2.36f, 0.01f));
-  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 9), shannon_db(2.4063f) + 2.36f, 0.01f));
+  // Measured points: CQI 5 and 6 of table 1 have the SE of MCS 6 and 8 (QPSK): 1.76 and 3.09 dB
+  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 5), 1.76f, 0.02f));
+  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 6), 3.09f, 0.02f));
+
+  // Below SE 0.8770 (MCS 6) the loss is held at 2.54 dB (CQI 1-4, extrapolated)
+  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 1), shannon_db(0.1523f) + 2.54f, 0.01f));
+  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 4), shannon_db(0.6016f) + 2.54f, 0.01f));
+
+  // CQI 7-9 (16QAM) interpolate between MCS 10 (SE 1.3281, 3.09 dB) and MCS 16 (SE 2.5703, 2.36 dB)
+  float loss9 = 3.09f + (2.4063f - 1.3281f) * (2.36f - 3.09f) / (2.5703f - 1.3281f);
+  TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 9), shannon_db(2.4063f) + loss9, 0.01f));
 
   // CQI 10 (SE 2.7305) is the measured MCS 18 point: 10.54 dB
   TESTASSERT(NEAR(srsran_csi_cqi_snr_threshold_db(SRSRAN_CSI_CQI_TABLE_1, 10), 10.54f, 0.02f));

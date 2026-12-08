@@ -60,11 +60,12 @@ srsran_csi_new_csi_im_measurement(const srsran_csi_hl_resource_cfg_t csi_resourc
  *
  * TS 38.214 defines modulation and code rate per CQI but no SNR thresholds. The thresholds here are the Shannon SNR of
  * the entry's spectral efficiency plus an implementation loss measured on the Advaya testbed (srsUE with ZMQ, AWGN,
- * per-RE SINR, 10 % first-transmission BLER) for the 64QAM-table MCS 16, 18, 22, 24, 26 and 28 (SE 2.5703, 2.7305,
- * 3.9023, 4.5234, 5.1152, 5.5547; loss 2.36, 3.03, 2.80, 3.69, 4.23, 5.42 dB). The loss grows with the code rate, and
- * steps up where the modulation changes from 16QAM (MCS 16) to 64QAM at low rate (MCS 18). It is interpolated linearly
- * in SE between measured points and held at the end values outside them, so entries other than those SEs (table 1:
- * CQI 10 and 12-15 are measured) are interpolations or extrapolations.
+ * per-RE SINR, 10 % first-transmission BLER) for the 64QAM-table MCS 6, 8, 10, 16, 18, 22, 24, 26 and 28 (SE 0.8770,
+ * 1.1758, 1.3281, 2.5703, 2.7305, 3.9023, 4.5234, 5.1152, 5.5547; loss 2.54, 2.09, 3.09, 2.36, 3.03, 2.80, 3.69, 4.23,
+ * 5.42 dB). The loss grows with the code rate, and steps up where the modulation changes at low rate: QPSK (MCS 8) to
+ * 16QAM (MCS 10), and 16QAM (MCS 16) to 64QAM (MCS 18). It is interpolated linearly in SE between measured points and
+ * held at the end values outside them, so entries other than those SEs (table 1: CQI 5, 6, 10 and 12-15 are measured)
+ * are interpolations or extrapolations.
  * @param table CQI table
  * @param cqi CQI index (1..15)
  * @return The threshold in dB, NAN if the inputs are invalid
