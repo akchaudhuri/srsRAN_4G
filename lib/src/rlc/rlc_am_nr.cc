@@ -1475,9 +1475,27 @@ void rlc_am_nr_rx::handle_data_pdu(uint8_t* payload, uint32_t nof_bytes)
 
   // Section 5.2.3.2.2, discard segments with overlapping bytes
   if (rx_window->has_sn(header.sn) && header.si != rlc_nr_si_field_t::full_sdu) {
-    for (const auto& segm : (*rx_window)[header.sn].segments) {
+    uint32_t pdu_last_byte = header.so + nof_bytes - hdr_len - 1;
+    auto&    segments      = (*rx_window)[header.sn].segments;
+    // A new segment that contains held segments (e.g. a retransmission re-segmented with a larger grant) carries
+    // all of their bytes: drop the held ones so the new segment is stored. Otherwise the segment list holds
+    // overlapping segments and the status PDU gets NACKs with SO_start > SO_end.
+    for (auto it = segments.begin(); it != segments.end();) {
+      uint32_t segm_last_byte = it->header.so + it->buf->N_bytes - 1;
+      if (header.so <= it->header.so && pdu_last_byte >= segm_last_byte) {
+        RlcInfo("SDU segment SN=%d, SO=%d, last_byte=%d contains held segment SO=%d, last_byte=%d. Replacing it.",
+                header.sn,
+                header.so,
+                pdu_last_byte,
+                it->header.so,
+                segm_last_byte);
+        it = segments.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    for (const auto& segm : segments) {
       uint32_t segm_last_byte = segm.header.so + segm.buf->N_bytes - 1;
-      uint32_t pdu_last_byte  = header.so + nof_bytes - hdr_len - 1;
       if ((header.so >= segm.header.so && header.so <= segm_last_byte) ||
           (pdu_last_byte >= segm.header.so && pdu_last_byte <= segm_last_byte)) {
         RlcInfo("Got SDU segment with duplicate bytes. Discarding.");

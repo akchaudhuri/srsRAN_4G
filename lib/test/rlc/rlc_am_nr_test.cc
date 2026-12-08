@@ -3435,6 +3435,68 @@ int full_rx_window_t_reassembly_expiry(rlc_am_nr_sn_size_t sn_size)
   return SRSRAN_SUCCESS;
 }
 
+// A retransmitted segment that contains a segment the receiver already holds (the TX re-segmented the SDU with a
+// larger grant) must replace it. Before the fix it was stored beside it, and the next status PDU asserted on
+// SO_start > SO_end (srsUE rlc_am_nr.cc, get_status_pdu).
+int rx_segment_containing_held_segment_test(rlc_am_nr_sn_size_t sn_size)
+{
+  rlc_am_tester tester(true, nullptr);
+  timer_handler timers(8);
+  rlc_am        rlc(srsran_rat_t::nr, srslog::fetch_basic_logger("RLC_AM_1"), 1, &tester, &tester, &timers);
+  std::string   str = "Rx segment containing a held segment (" + std::to_string(to_number(sn_size)) + " bit SN)";
+  test_delimit_logger delimiter(str.c_str());
+
+  auto rlc_cnfg = rlc_config_t::default_rlc_am_nr_config(to_number(sn_size));
+  TESTASSERT(rlc.configure(rlc_cnfg));
+  rlc_am_nr_rx* rx = dynamic_cast<rlc_am_nr_rx*>(rlc.get_rx());
+
+  constexpr uint32_t sdu_len = 10;
+  auto send_segment = [&](uint32_t so, uint32_t len, rlc_nr_si_field_t si) {
+    rlc_am_nr_pdu_header_t hdr = {};
+    hdr.dc                     = RLC_DC_FIELD_DATA_PDU;
+    hdr.p                      = 0;
+    hdr.si                     = si;
+    hdr.sn_size                = sn_size;
+    hdr.sn                     = 0;
+    hdr.so                     = so;
+    byte_buffer_t pdu;
+    rlc_am_nr_write_data_pdu_header(hdr, &pdu);
+    for (uint32_t i = 0; i < len; i++) {
+      pdu.msg[pdu.N_bytes++] = so + i; // byte value = its offset in the SDU
+    }
+    rlc.write_pdu(pdu.msg, pdu.N_bytes);
+  };
+  auto check_status = [&](uint32_t expected_nacks) {
+    rlc_am_nr_status_pdu_t status(sn_size);
+    rx->get_status_pdu(&status, 1000); // asserted here before the fix
+    TESTASSERT_EQ(expected_nacks, status.nacks.size());
+    for (const auto& nack : status.nacks) {
+      TESTASSERT(nack.so_start <= nack.so_end);
+    }
+    return SRSRAN_SUCCESS;
+  };
+
+  send_segment(4, 2, rlc_nr_si_field_t::neither_first_nor_last_segment); // bytes 4-5
+  send_segment(2, 6, rlc_nr_si_field_t::neither_first_nor_last_segment); // bytes 2-7: contains 4-5
+  for (int t = 0; t <= rlc_cnfg.am_nr.t_reassembly; t++) {              // t-Reassembly expires: the status
+    timers.step_all();                                                   // report now covers SN 0
+  }
+  TESTASSERT(check_status(2) == SRSRAN_SUCCESS); // missing 0-1 and 8-end
+  send_segment(2, 6, rlc_nr_si_field_t::neither_first_nor_last_segment); // exact duplicate: still one segment
+  send_segment(3, 2, rlc_nr_si_field_t::neither_first_nor_last_segment); // inside a held segment: discarded
+  TESTASSERT(check_status(2) == SRSRAN_SUCCESS);
+  send_segment(0, 2, rlc_nr_si_field_t::first_segment);
+  send_segment(8, 2, rlc_nr_si_field_t::last_segment);
+
+  // The SDU is delivered once, whole and in order.
+  TESTASSERT_EQ(1, tester.sdus.size());
+  TESTASSERT_EQ(sdu_len, tester.sdus[0]->N_bytes);
+  for (uint32_t i = 0; i < sdu_len; i++) {
+    TESTASSERT_EQ(i, tester.sdus[0]->msg[i]);
+  }
+  return SRSRAN_SUCCESS;
+}
+
 int main()
 {
   // Setup the log message spy to intercept error and warning log entries from RLC
@@ -3487,6 +3549,7 @@ int main()
     TESTASSERT(rx_nack_range_with_so_ending_with_full_sdu_test(sn_size) == SRSRAN_SUCCESS);
     TESTASSERT(out_of_order_status(sn_size) == SRSRAN_SUCCESS);
     TESTASSERT(lost_status_and_advanced_rx_window(sn_size) == SRSRAN_SUCCESS);
+    TESTASSERT(rx_segment_containing_held_segment_test(sn_size) == SRSRAN_SUCCESS);
   }
   TESTASSERT(full_rx_window_t_reassembly_expiry(rlc_am_nr_sn_size_t::size12bits) == SRSRAN_SUCCESS);
   return SRSRAN_SUCCESS;
