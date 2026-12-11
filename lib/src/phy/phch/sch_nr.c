@@ -630,10 +630,12 @@ static int sch_nr_decode(srsran_sch_nr_t*        q,
     uint32_t E = sch_nr_get_E(&cfg, j);
     j++;
 
-    // Skip CB if it has a matched CRC
+    // Skip CB if it has a matched CRC. Its E soft bits are still in the input, so step over them: otherwise the
+    // following CBs are rate-dematched from this CB's LLRs and combine them into their own soft buffers.
     if (decoded) {
       SCH_INFO_RX("RM CB %d: CRC OK ... Skipping", r);
       cb_ok++;
+      input_ptr += E;
       continue;
     }
 

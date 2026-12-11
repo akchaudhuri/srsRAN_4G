@@ -673,6 +673,12 @@ add_nr_test(sch_nr_test sch_nr_test -P 52 -p 20 -r 1)
 add_nr_test(sch_nr_test sch_nr_test -P 52 -p 52 -r 0)
 add_nr_test(sch_nr_test sch_nr_test -P 52 -p 52 -r 1)
 
+# Retransmission of a multi-CB TB whose CB 0 already decoded (soft-bit offset of skipped CBs)
+add_executable(sch_nr_retx_test sch_nr_retx_test.c)
+target_link_libraries(sch_nr_retx_test srsran_phy)
+add_nr_test(sch_nr_retx_test sch_nr_retx_test)
+add_nr_test(sch_nr_retx_test_mcs16 sch_nr_retx_test -m 16)
+
 add_executable(pdsch_nr_test pdsch_nr_test.c)
 target_link_libraries(pdsch_nr_test srsran_phy)
 add_nr_test(pdsch_nr_test pdsch_nr_test -p 6 -m 20)
